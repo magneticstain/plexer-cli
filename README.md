@@ -164,6 +164,55 @@ The `--prompt` option controls when Plexer asks you to confirm or correct a movi
 | `all`     | Prompt for every movie directory, pre-filled with whatever was inferred                     |
 | `none`    | Never prompt; directories whose metadata can't be inferred are skipped                      |
 
+### File Name Qualifiers
+
+A movie directory often holds several files that differ only in a tag: a subtitle's language, a
+multi-part marker, a sample clip. Renaming each one to just the movie's name would give them all the
+same name, so Plexer recognizes these tags and keeps them:
+
+| In the original name                  | Becomes                                | What Plex does with it            |
+| ------------------------------------- | -------------------------------------- | --------------------------------- |
+| `movie.en.srt`                        | `Blade Runner (1982).en.srt`           | English subtitle track            |
+| `movie.en.forced.srt`                 | `Blade Runner (1982).en.forced.srt`    | Forced English subtitle track     |
+| `movie.eng.sdh.srt`                   | `Blade Runner (1982).eng.sdh.srt`      | SDH English subtitle track        |
+| `CD1.avi`, `CD2.avi`                  | `Blade Runner (1982) - cd1.avi`, `… - cd2.avi` | One movie, played in order |
+| `movie-trailer.mkv`                   | `Blade Runner (1982)-trailer.mkv`      | A local extra                     |
+| `movie.sample.mkv`                    | *left as is*                           | —                                 |
+
+Recognized tags are multi-part markers (`cd`, `disc`, `disk`, `dvd`, `part`, `pt` followed by a
+number), subtitle language codes (ISO 639-1 and the common ISO 639-2 codes), the subtitle flags
+`forced` and `sdh`, and the Plex local extra types (`trailer`, `featurette`, `deleted`, and so on).
+
+Tags are only read as whole tokens at the **end** of a file name, and language codes are only read
+from subtitle files. That is what keeps release tags out: in `the.matrix.1999.1080p.cd1.mkv` the
+`cd1` is taken and the scan stops at `1080p`, and a tag like `DTS` or `x264` is never mistaken for a
+language.
+
+Sample clips are left untouched rather than renamed, so the real video can take the movie's name.
+
+### Name Collisions
+
+Qualifiers resolve most would-be duplicates, but not all of them — two subtitles with no language
+tag (`movie.srt` and `subs.srt`) still map to one name, as do two directories for the same movie (a
+720p and a 1080p copy).
+
+**Plexer never resolves a collision by overwriting a file.** It checks the destination before every
+rename, and when a name is already taken, or two files in one directory want it at once, the files
+involved are left exactly as they are and reported:
+
+```text
+renamed 4 artifact(s), deleted 1 artifact(s)
+COLLISION (left as is): /media/Blade Runner (1982)/Blade Runner (1982).srt: claimed by more than one artifact, so /media/Blade Runner (1982)/subs.srt was left as is
+```
+
+Everything that didn't collide is still processed, so one collision never blocks the rest of the
+library, and a failure on one file no longer aborts the run partway through. Any run with a
+collision, a failure, or something skipped prints it in the summary, and a run with a collision or a
+failure exits non-zero so it isn't missed in a script.
+
+To resolve a collision, rename the files so they differ by something Plexer recognizes (give the
+subtitles their language codes) or move them apart, then run Plexer again.
+
 ### Logging
 
 By default, only warnings and errors are printed. Use `-v` for informational output and `-vv` for debug output, which shows each rename and delete operation.
@@ -180,8 +229,10 @@ Plexer keeps and renames the following file types; anything else inside a movie 
 
 File types are matched by file extension (case-insensitive). As a fallback, any other file that libmagic detects as video (a `video/*` MIME type) is also kept, so videos with unusual extensions aren't deleted.
 
-> [!NOTE]
-> [BUG] Each kept file is renamed to the movie's name plus its original extension, e.g. `movie.en.srt` → `Blade Runner (1982).srt`. If a directory contains several files with the same extension (e.g. multiple subtitle languages, or a sample video), they are renamed to the same name and only one is kept. See [#177](https://github.com/magneticstain/plexer-cli/issues/177).
+Each kept file is renamed to the movie's name plus its original extension, e.g. `movie.srt` →
+`Blade Runner (1982).srt`. Anything in the file name that Plex treats as meaningful is carried over
+too, so files that would otherwise end up with the same name stay distinct — see
+[File Name Qualifiers](#file-name-qualifiers).
 
 ## Support & Feedback
 

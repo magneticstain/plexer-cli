@@ -10,6 +10,7 @@ __version__ = "1.0.2"
 __license__ = "MIT"
 
 import argparse
+import sys
 
 import logzero
 from logzero import logger
@@ -70,13 +71,26 @@ def main():
     fm = FileManager(src_dir=cli_args.source_dir, dst_dir=cli_args.destination_dir)
 
     logger.info("processing artifacts")
-    fm.process_artifacts(
+    result = fm.process_artifacts(
         artifacts=fm.get_artifacts(),
         prompt_behavior=cli_args.prompt,
         dry_run=cli_args.dry_run,
     )
+
+    # the summary is the only output a non-verbose run produces, and it has to be visible: a refused
+    # rename means media was deliberately skipped, and needs a human to sort out
+    for line in result.summary():
+        print(line)
+
+    if not result.ok:
+        logger.error("artifact processing completed with changes left unapplied")
+
+        return 1
+
     logger.info("artifact processing completed successfully")
+
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
