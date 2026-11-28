@@ -13,7 +13,7 @@ from moviepy import ColorClip
 
 from plexer_cli.artifact import Artifact
 from plexer_cli.const import ARTIFACT_FILE_EXTENSION_WHITELIST
-from plexer_cli.file_manager import FileManager
+from plexer_cli.file_manager import FileManager, RunResult
 from plexer_cli.metadata import Metadata
 
 BOOTSTRAP_DIR = Path(__file__).parent / "bootstrap"
@@ -645,3 +645,347 @@ class TestFileManager:
             "Movie (2019).sub",
             "Movie (2019).nfo",
         }
+
+    ###
+    # Artifact destination collisions (regression tests for #177)
+    ###
+
+    def test_process_artifacts_sample_does_not_overwrite_movie(self, file_mgr):
+        """Test that a sample clip no longer overwrites the real movie"""
+
+        media_dir = f"{file_mgr.src_dir}/The.Matrix.1999.1080p.BluRay.x264-GROUP"
+        mkdir(media_dir)
+
+        # the real movie, padded so the two files are trivially distinguishable by size
+        movie = f"{media_dir}/the.matrix.1999.1080p.mkv"
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", movie)
+        with open(movie, "ab") as f:
+            f.write(b"\x00" * 100000)
+        movie_size = os.path.getsize(movie)
+
+        shutil.copy(
+            BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/the.matrix.1999.sample.mkv"
+        )
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        renamed_dir = f"{file_mgr.src_dir}/The Matrix (1999)"
+
+        # the real movie takes the Plex name; the sample keeps its own and is reported
+        assert set(os.listdir(renamed_dir)) == {
+            "The Matrix (1999).mkv",
+            "the.matrix.1999.sample.mkv",
+        }
+        assert os.path.getsize(f"{renamed_dir}/The Matrix (1999).mkv") == movie_size
+        assert any("sample" in skipped for skipped in result.skipped)
+
+    def test_process_artifacts_keeps_multi_part_markers(self, file_mgr):
+        """Test that a multi-part rip keeps a distinct, Plex-stackable name per part"""
+
+        media_dir = f"{file_mgr.src_dir}/Movie.2019.1080p"
+        mkdir(media_dir)
+
+        for part in ("CD1", "CD2"):
+            shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/{part}.avi")
+            with open(f"{media_dir}/{part}.avi", "ab") as f:
+                f.write(part.encode())
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        renamed_dir = f"{file_mgr.src_dir}/Movie (2019)"
+
+        assert set(os.listdir(renamed_dir)) == {
+            "Movie (2019) - cd1.avi",
+            "Movie (2019) - cd2.avi",
+        }
+        # each part still holds its own data
+        with open(f"{renamed_dir}/Movie (2019) - cd1.avi", "rb") as f:
+            assert f.read().endswith(b"CD1")
+        assert result.ok
+
+    def test_process_artifacts_keeps_subtitle_languages(self, file_mgr):
+        """Test that language-tagged subtitles each keep their language in the new name"""
+
+        media_dir = f"{file_mgr.src_dir}/Movie.2019.1080p"
+        mkdir(media_dir)
+
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/movie.mkv")
+        for tag in ("en", "es", "en.forced", "eng.sdh"):
+            with open(f"{media_dir}/movie.{tag}.srt", "w", encoding="utf-8") as f:
+                f.write(tag)
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        renamed_dir = f"{file_mgr.src_dir}/Movie (2019)"
+
+        assert set(os.listdir(renamed_dir)) == {
+            "Movie (2019).mkv",
+            "Movie (2019).en.srt",
+            "Movie (2019).es.srt",
+            "Movie (2019).en.forced.srt",
+            "Movie (2019).eng.sdh.srt",
+        }
+        # the right content landed under the right language
+        with open(f"{renamed_dir}/Movie (2019).es.srt", encoding="utf-8") as f:
+            assert f.read() == "es"
+        assert result.ok
+
+    def test_process_artifacts_keeps_local_extras(self, file_mgr):
+        """Test that a trailer is renamed to the Plex local extra format"""
+
+        media_dir = f"{file_mgr.src_dir}/Movie.2019.1080p"
+        mkdir(media_dir)
+
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/movie.mkv")
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/movie-trailer.mkv")
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        assert set(os.listdir(f"{file_mgr.src_dir}/Movie (2019)")) == {
+            "Movie (2019).mkv",
+            "Movie (2019)-trailer.mkv",
+        }
+        assert result.ok
+
+    def test_process_artifacts_unresolvable_collision_renames_neither(self, file_mgr):
+        """Test that two files with no qualifier to tell them apart are both left alone"""
+
+        media_dir = f"{file_mgr.src_dir}/Movie.2019.1080p"
+        mkdir(media_dir)
+
+        with open(f"{media_dir}/movie.srt", "w", encoding="utf-8") as f:
+            f.write("first")
+        with open(f"{media_dir}/subs.srt", "w", encoding="utf-8") as f:
+            f.write("second")
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        renamed_dir = f"{file_mgr.src_dir}/Movie (2019)"
+
+        # neither wins: the old code renamed whichever came last in scandir order
+        assert set(os.listdir(renamed_dir)) == {"movie.srt", "subs.srt"}
+        with open(f"{renamed_dir}/movie.srt", encoding="utf-8") as f:
+            assert f.read() == "first"
+        assert not result.ok
+        assert len(result.collisions) == 2
+
+    def test_process_artifacts_duplicate_media_dirs_do_not_abort_run(self, file_mgr):
+        """Test that two directories mapping to one name are refused instead of raising ENOTEMPTY"""
+
+        for quality in ("720p", "1080p"):
+            media_dir = f"{file_mgr.src_dir}/Movie.2019.{quality}"
+            mkdir(media_dir)
+            shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/movie.{quality}.mkv")
+
+        # must not raise OSError (Errno 66, directory not empty)
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        # the first directory is processed; the second keeps its name and is reported
+        assert set(os.listdir(file_mgr.src_dir)) == {
+            "Movie (2019)",
+            "Movie.2019.720p",
+        }
+        assert os.listdir(f"{file_mgr.src_dir}/Movie (2019)") == ["Movie (2019).mkv"]
+        assert not result.ok
+        assert len(result.collisions) == 1
+        assert "Movie (2019)" in result.collisions[0]
+
+    def test_process_artifacts_existing_destination_not_overwritten(self, file_mgr):
+        """Test that a rename blocked by an already correctly named file leaves that file alone"""
+
+        media_dir = f"{file_mgr.src_dir}/Movie.2019.1080p"
+        mkdir(media_dir)
+
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/movie.mkv")
+        with open(f"{media_dir}/Movie (2019).srt", "w", encoding="utf-8") as f:
+            f.write("original subtitle")
+        with open(f"{media_dir}/subs.srt", "w", encoding="utf-8") as f:
+            f.write("other subtitle")
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        renamed_dir = f"{file_mgr.src_dir}/Movie (2019)"
+
+        with open(f"{renamed_dir}/Movie (2019).srt", encoding="utf-8") as f:
+            assert f.read() == "original subtitle"
+        assert os.path.exists(f"{renamed_dir}/subs.srt")
+        assert not result.ok
+
+    def test_rename_artifact_refuses_to_overwrite(self, file_mgr):
+        """Test that a direct rename call refuses to replace an existing file"""
+
+        src_file = f"{file_mgr.src_dir}/oldname.txt"
+        dst_file = f"{file_mgr.src_dir}/New Title (2021).txt"
+
+        with open(src_file, "w", encoding="utf-8") as f:
+            f.write("source")
+        with open(dst_file, "w", encoding="utf-8") as f:
+            f.write("destination")
+
+        artifact = Artifact(name="oldname.txt", path=src_file, mime_type="text/plain")
+        metadata = Metadata(name="New Title", release_year=2021, metadata_found=True)
+        result = RunResult()
+
+        returned = file_mgr.rename_artifact(artifact, metadata, result=result)
+
+        # both files survive and the artifact is reported unchanged
+        with open(dst_file, encoding="utf-8") as f:
+            assert f.read() == "destination"
+        assert os.path.exists(src_file)
+        assert returned.name == "oldname.txt"
+        assert len(result.collisions) == 1
+
+    def test_rename_artifact_allows_case_only_rename(self, file_mgr):
+        """Test that a rename differing only in case is not mistaken for an overwrite
+
+        On a case-insensitive filesystem the destination already 'exists' because it is the very
+        file being renamed, which a bare exists() check would refuse.
+        """
+
+        src_file = f"{file_mgr.src_dir}/new title (2021).mkv"
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", src_file)
+
+        artifact = Artifact(
+            name="new title (2021).mkv", path=src_file, mime_type="video/x-matroska"
+        )
+        metadata = Metadata(name="New Title", release_year=2021, metadata_found=True)
+        result = RunResult()
+
+        file_mgr.rename_artifact(artifact, metadata, result=result)
+
+        assert os.path.exists(f"{file_mgr.src_dir}/New Title (2021).mkv")
+        assert not result.collisions
+
+    ###
+    # Error isolation - one failure must not abort the whole run
+    ###
+
+    def test_process_artifacts_rename_failure_does_not_abort_run(
+        self, file_mgr, monkeypatch
+    ):
+        """Test that an unexpected OSError on one artifact still lets the rest of the run finish"""
+
+        for quality in ("720p", "1080p"):
+            media_dir = f"{file_mgr.src_dir}/Movie{quality}.2019.{quality}"
+            mkdir(media_dir)
+            shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/movie.mkv")
+
+        real_rename = os.rename
+
+        def flaky_rename(src, dst):
+            if "Movie720p" in str(src):
+                raise OSError(5, "simulated I/O error")
+
+            return real_rename(src, dst)
+
+        monkeypatch.setattr(os, "rename", flaky_rename)
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        # the healthy directory was still processed end to end
+        assert os.path.exists(
+            f"{file_mgr.src_dir}/Movie1080p (2019)/Movie1080p (2019).mkv"
+        )
+        # and the failure was reported rather than swallowed or raised
+        assert not result.ok
+        assert any("simulated I/O error" in error for error in result.errors)
+
+    ###
+    # Deterministic ordering
+    ###
+
+    def test_get_artifacts_sorted(self, file_mgr):
+        """Test that artifacts come back in a stable, sorted order"""
+
+        for name in ("zebra.mkv", "alpha.mkv", "Middle.mkv"):
+            with open(f"{file_mgr.src_dir}/{name}", "w", encoding="utf-8") as f:
+                f.write("x")
+
+        artifacts = file_mgr.get_artifacts()
+
+        assert [artifact.name for artifact in artifacts] == sorted(
+            ["zebra.mkv", "alpha.mkv", "Middle.mkv"]
+        )
+
+    ###
+    # Run result reporting
+    ###
+
+    def test_process_artifacts_result_counts(self, file_mgr):
+        """Test that the result counts what was renamed and deleted"""
+
+        media_dir = f"{file_mgr.src_dir}/Movie.2019.1080p"
+        mkdir(media_dir)
+
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/movie.mkv")
+        with open(f"{media_dir}/junk.txt", "w", encoding="utf-8") as f:
+            f.write("junk")
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        # the media directory plus the video file
+        assert result.renamed == 2
+        assert result.deleted == 1
+        assert result.ok
+        assert result.summary()[0] == "renamed 2 artifact(s), deleted 1 artifact(s)"
+
+    def test_process_artifacts_dry_run_result(self, file_mgr, preloaded_media_dir):
+        """Test that a dry run reports what it would do and phrases the summary accordingly"""
+
+        original = snapshot_dir(file_mgr.src_dir)
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none", dry_run=True
+        )
+
+        assert snapshot_dir(file_mgr.src_dir) == original
+        assert result.dry_run is True
+        assert result.summary()[0].startswith("would rename")
+
+    def test_process_artifacts_file_already_at_destination_is_not_a_contender(
+        self, file_mgr
+    ):
+        """Test that a correctly named file doesn't collide with itself
+
+        It occupies the destination, so the other file is refused, but the report must name the
+        file that actually wanted the name rather than listing both.
+        """
+
+        media_dir = f"{file_mgr.src_dir}/Movie.2019.1080p"
+        mkdir(media_dir)
+
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/Movie (2019).mkv")
+        with open(f"{media_dir}/Movie (2019).mkv", "ab") as f:
+            f.write(b"already-correct")
+        shutil.copy(BOOTSTRAP_DIR / "blank.mkv", f"{media_dir}/movie.mkv")
+
+        result = file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        renamed_dir = f"{file_mgr.src_dir}/Movie (2019)"
+
+        assert set(os.listdir(renamed_dir)) == {"Movie (2019).mkv", "movie.mkv"}
+        # the correctly named file is untouched, not replaced by the other one
+        with open(f"{renamed_dir}/Movie (2019).mkv", "rb") as f:
+            assert f.read().endswith(b"already-correct")
+        assert len(result.collisions) == 1
+        assert "movie.mkv was left as is" in result.collisions[0]
