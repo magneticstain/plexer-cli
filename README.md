@@ -88,7 +88,7 @@ docker run --rm -it -v /path/to/media:/media plexer_cli \
 
 ### PyPI
 
-Plexer is published on [PyPI](https://pypi.org/project/plexer-cli/) and requires Python 3.10 or newer. Installing it with [pipx](https://pipx.pypa.io/) or [uv](https://docs.astral.sh/uv/) keeps it isolated from your other Python packages:
+Plexer is published on [PyPI](https://pypi.org/project/plexer-cli/) and requires Python 3.11 or newer. Installing it with [pipx](https://pipx.pypa.io/) or [uv](https://docs.astral.sh/uv/) keeps it isolated from your other Python packages:
 
 ```bash
 pipx install plexer-cli
