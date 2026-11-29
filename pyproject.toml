@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling >= 1.26"]
+requires = ["hatchling >= 1.33"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,7 +7,7 @@ name = "plexer_cli"
 dynamic = ["version"]
 description = "Normalize media files and directories for use with Plex Media Server"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 keywords = ["plex", "media", "catagorization", "organization", "formatting"]
@@ -32,11 +32,11 @@ classifiers = [
 
   "Programming Language :: Python",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
 
   "Topic :: Multimedia :: Video",
   "Topic :: Utilities",
