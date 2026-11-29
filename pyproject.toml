@@ -43,7 +43,7 @@ classifiers = [
 ]
 dependencies = [
   "logzero~=1.7.0",
-  "prompt-toolkit>=3.0.52",
+  "prompt-toolkit>=3.0.53",
   "python-magic~=0.4.27",
 ]
 
@@ -63,9 +63,9 @@ path = "src/plexer_cli/main.py"
 [dependency-groups]
 dev = [
   "moviepy>=2.2.1",
-  "pytest>=9.0.3",
+  "pytest>=9.2.0",
 ]
 build = [
-  "pipx>=1.17.1",
-  "tox-gh>=1.2"
+  "pipx>=1.19.2",
+  "tox-gh>=1.9.4"
 ]

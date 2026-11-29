@@ -437,18 +437,18 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "logzero", specifier = "~=1.7.0" },
-    { name = "prompt-toolkit", specifier = ">=3.0.52" },
+    { name = "prompt-toolkit", specifier = ">=3.0.53" },
     { name = "python-magic", specifier = "~=0.4.27" },
 ]
 
 [package.metadata.requires-dev]
 build = [
-    { name = "pipx", specifier = ">=1.17.1" },
-    { name = "tox-gh", specifier = ">=1.2" },
+    { name = "pipx", specifier = ">=1.19.2" },
+    { name = "tox-gh", specifier = ">=1.9.4" },
 ]
 dev = [
     { name = "moviepy", specifier = ">=2.2.1" },
-    { name = "pytest", specifier = ">=9.0.3" },
+    { name = "pytest", specifier = ">=9.2.0" },
 ]
 
 [[package]]

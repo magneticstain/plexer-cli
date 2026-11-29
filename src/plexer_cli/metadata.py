@@ -5,6 +5,7 @@ Module: Metadata - code for analyzing and managing video metadata
 """
 
 import re
+
 from logzero import logger
 from prompt_toolkit import PromptSession
 

@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 
-FROM ghcr.io/astral-sh/uv:alpine3.23@sha256:7d1ef166503c3c123a51f17d4eeb4dc748c33ebf4ae3bfad54f1163e1c36afcb AS build
+# ARCH: arm64/v8
+
+FROM ghcr.io/astral-sh/uv:python3.15-alpine3.23@sha256:a7a1fcd9416c5fcccde50350d413b812f8685859cb1ecd89f49e127c190cae53  AS build
 
 WORKDIR /build
 
@@ -14,12 +16,12 @@ RUN apk update && \
     apk add --no-cache libmagic pipx
 
 # https://pipx.pypa.io/latest/how-to/pin-packages.html
-RUN pipx install hatch==1.18.1 && pipx pin hatch
+RUN pipx install hatch==1.33.0 && pipx pin hatch
 RUN PATH="$PATH:/root/.local/bin" hatch build
 
 ########################
 
-FROM python:3.14-alpine3.23@sha256:e7cff362a12454395f8dc99607c21a602ea880cdce03538877b90c2ba932b16f
+FROM python:3.15-alpine3.23@sha256:32f06114a111c2467804d06194c5584f16804a78cfaf427fb1fcbb0b3391d0f1
 
 RUN addgroup --system --gid 1001 plexer && \
     adduser --system --uid 1001 --ingroup plexer plexer
