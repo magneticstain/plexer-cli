@@ -9,7 +9,6 @@ from os import mkdir
 from pathlib import Path
 
 import pytest
-from moviepy import ColorClip
 
 from plexer_cli.artifact import Artifact
 from plexer_cli.const import ARTIFACT_FILE_EXTENSION_WHITELIST
@@ -39,32 +38,14 @@ class TestFileManager:
     """
 
     @pytest.fixture
-    def video_data(self):
-        """Create in-mem video data
-
-        Currently generates a 100 x 100, 3s black video clip"""
-
-        vid_clip = ColorClip(size=(100, 100), color=(0, 0, 0), duration=3)
-
-        return vid_clip
-
-    @pytest.fixture
-    def preloaded_media_dir(self, video_data, file_mgr):
+    def preloaded_media_dir(self, tmp_path):
         """Create a media directory in the source directory containing all files needed for testing"""
 
-        media_dir = f"{file_mgr.src_dir}/media"
-        mkdir(media_dir)
-
         # generate test files
-        invalid_file = f"{media_dir}/invalid.txt"
-        media_file = f"{media_dir}/test.mp4"
+        (tmp_path / "src" / "invalid.txt").write_text(":()")
+        shutil.copy(BOOTSTRAP_DIR / "blank.mp4", tmp_path / "src" / "test.mp4")
 
-        with open(invalid_file, "w", encoding="utf-8") as mf:
-            mf.write(":()")
-
-        video_data.write_videofile(media_file, fps=24)
-
-        return media_dir
+        return str(tmp_path) + "/src"
 
     @pytest.fixture
     def file_mgr(self, tmp_path):
@@ -947,7 +928,7 @@ class TestFileManager:
         assert result.ok
         assert result.summary()[0] == "renamed 2 artifact(s), deleted 1 artifact(s)"
 
-    def test_process_artifacts_dry_run_result(self, file_mgr, preloaded_media_dir):
+    def test_process_artifacts_dry_run_result(self, file_mgr):
         """Test that a dry run reports what it would do and phrases the summary accordingly"""
 
         original = snapshot_dir(file_mgr.src_dir)
