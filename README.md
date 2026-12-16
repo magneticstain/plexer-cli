@@ -35,6 +35,8 @@ Plexer expects the source directory to contain **one subdirectory per movie**. F
 1. Renames each video, subtitle, and `.nfo` file inside it to match, e.g. `Blade Runner (1982) {edition-Final Cut}.mkv`
 1. **Deletes** any file in the directory that isn't a [supported file type](#supported-file-types) (`.txt` files, images, `.DS_Store`, etc.)
 
+Plexer looks for editions after the release year and ignores case when matching them. For example, `Uncut.Gems.2019` has no edition, while `Uncut.Gems.2019.REMASTERED` gets `{edition-REMASTERED}`.
+
 Files that are already in the correct format are left alone. Symlinks are skipped, and Plexer refuses to rename or delete anything outside of the source directory.
 
 > [!WARNING]
