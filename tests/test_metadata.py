@@ -142,6 +142,40 @@ class TestMetadata:
         assert metadata.release_year == 2015
         assert metadata.metadata_found is True
 
+    @pytest.mark.parametrize(
+        ("file_name", "expected_edition"),
+        [
+            ("The.Movie.2019.DIRECTORS.CUT.1080p", "DIRECTORS CUT"),
+            ("Movie.2019.director's-cut", "director's cut"),
+            ("Movie.2019.Extended.Edition", "Extended Edition"),
+            ("Movie.2019.Unrated_Edit", "Unrated Edit"),
+            ("Movie (2019) Ultimate Cut", "Ultimate Cut"),
+            ("Movie.2019.Uncut", "Uncut"),
+            ("Movie.2019.EXTENDED", "EXTENDED"),
+            ("Movie.2019.UNRATED", "UNRATED"),
+            ("Movie_2019_IMAX_1080p", "IMAX"),
+            ("Uncut.Gems.2019.ReMaStErEd", "ReMaStErEd"),
+            ("Uncut.Gems.2019.1080p", ""),
+            ("The.Final.Cut.2004.1080p", ""),
+            ("Special.Edition.2019.1080p", ""),
+            ("Movie.1999.Uncut.2020", ""),
+            ("Movie.2019.NotUncut.Uncuttable", ""),
+        ],
+    )
+    def test_edition_tokens_after_release_year(
+        self, metadata, file_name, expected_edition
+    ):
+        """Only whole edition tokens after the release year describe the cut."""
+
+        assert metadata.do_heuristic_analysis(file_name) is True
+        assert metadata.edition == expected_edition
+
+    def test_do_heuristic_analysis_no_year_in_title(self, metadata):
+        """A title alone is not evidence of an edition."""
+
+        assert metadata.do_heuristic_analysis("Uncut.Gems") is False
+        assert metadata.edition == ""
+
     def test_do_heuristic_analysis_edition_generic(self, metadata):
         """Test heuristic analysis for more generic edition names"""
 

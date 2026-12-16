@@ -88,17 +88,28 @@ class Metadata:
         if possible_name:
             self.name = self.scrub_artifact_name(possible_name.group(1))
 
+        ## RELEASE YEAR
+        release_years = list(
+            re.finditer(ARTIFACT_HEURISTICS_PATTERNS["release_year"], file_name)
+        )
+        # Use the last year, e.g. 2020 in "Movie.Name.1999.1080p.2020".
+        suffix = ""
+        if release_years:
+            self.release_year = int(release_years[-1].group())
+            # Only look for editions after the year, so "Uncut Gems" stays a title.
+            suffix = file_name[release_years[-1].end() :]
+
         ## EDITION
         # try checking for commonly-used edition names first
         possible_edition = re.search(
-            ARTIFACT_HEURISTICS_PATTERNS["common_editions"], file_name
+            ARTIFACT_HEURISTICS_PATTERNS["common_editions"], suffix, re.IGNORECASE
         )
         if possible_edition and possible_edition.group(0):
             self.edition = self.scrub_artifact_name(possible_edition.group(0))
         else:
             # if common edition names aren't found, try using a more generic pattern
             possible_edition = re.search(
-                ARTIFACT_HEURISTICS_PATTERNS["edition"], file_name
+                ARTIFACT_HEURISTICS_PATTERNS["edition"], suffix
             )
 
             if possible_edition:
@@ -107,18 +118,7 @@ class Metadata:
                 elif possible_edition.group(2):
                     self.edition = self.scrub_artifact_name(possible_edition.group(2))
 
-        ## RELEASE YEAR
-        possible_release_year = re.findall(
-            ARTIFACT_HEURISTICS_PATTERNS["release_year"], file_name
-        )
-        if possible_release_year:
-            # if multiple years are found, take the last one since it's more likely to be the correct value
-            # (e.g. "Movie.Name.1999.1080p.2020" should yield 2020 as the release year, not 1999)
-            self.release_year = int(
-                "".join(possible_release_year[-1])
-            )  # Ex: [('19', '99'), ('20', '20')] -> ('20', '20') -> 2020
-
-        if possible_name and possible_release_year:
+        if possible_name and release_years:
             logger.debug(
                 "heuristic analysis results - name: %s, edition: %s, release_year: %d",
                 self.name,
