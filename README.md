@@ -121,6 +121,7 @@ The Docker image already includes libmagic.
 ## Usage
 
 The source directory is the directory containing the raw media, with one subdirectory per movie.
+Plexer skips files directly in the source directory and lists them in the run summary.
 
 ```text
 usage: plexer [-h] [-v] [--version] -s SOURCE_DIR -d DESTINATION_DIR

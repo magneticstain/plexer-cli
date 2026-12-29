@@ -471,7 +471,8 @@ class FileManager:
         """
         Traverse the given set of artifacts, rename the video files accordingly, and delete everything else.
 
-        Subdirectories are processed recursively.
+        Subdirectories are processed recursively, each with its own metadata.
+        Files without directory metadata are skipped and reported.
 
         Nothing is ever overwritten: a rename whose destination is already taken, or which two
         artifacts want at once, is refused and reported instead. A failure on one artifact is
@@ -502,9 +503,8 @@ class FileManager:
             # one artifact failing must not abort the run and leave the tree half renamed
             try:
                 if artifact.mime_type == "directory":
-                    video_metadata = self._process_directory_artifact(
+                    self._process_directory_artifact(
                         artifact=artifact,
-                        video_metadata=video_metadata,
                         prompt_behavior=prompt_behavior,
                         dry_run=dry_run,
                         result=result,
@@ -526,13 +526,12 @@ class FileManager:
     def _process_directory_artifact(
         self,
         artifact: Artifact,
-        video_metadata: Metadata,
         prompt_behavior: str,
         dry_run: bool,
         result: RunResult,
-    ) -> Metadata:
+    ) -> None:
         """
-        Rename a media directory and process its contents, returning the metadata it was renamed by
+        Rename a media directory and use its metadata only for its contents
         """
 
         logger.info(
@@ -554,7 +553,7 @@ class FileManager:
                 f"{artifact.absolute_path}: no metadata could be determined"
             )
 
-            return video_metadata
+            return
 
         logger.info(
             "analysis successful, metadata found; renaming artifact based on gathered metadata"
@@ -571,7 +570,7 @@ class FileManager:
                 f"{artifact.absolute_path}: outside of the source directory"
             )
 
-            return video_metadata
+            return
 
         artifact = self.rename_artifact(
             artifact=artifact,
@@ -592,8 +591,6 @@ class FileManager:
                 result=result,
             )
 
-        return generated_video_metadata
-
     def _process_file_artifact(
         self,
         artifact: Artifact,
@@ -607,9 +604,10 @@ class FileManager:
         """
 
         if not video_metadata.metadata_found:
-            raise ValueError(
-                f"file artifact found ({artifact.name}) but no video metadata provided; unable to proceed"
+            result.skipped.append(
+                f"{artifact.absolute_path}: no movie directory metadata"
             )
+            return
 
         logger.info(f"file artifact found, processing accordingly: {artifact.name}")
 
