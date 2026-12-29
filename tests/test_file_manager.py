@@ -230,6 +230,44 @@ class TestFileManager:
         # Should complete without raising an exception
         file_mgr.process_artifacts(artifacts=[])
 
+    @pytest.mark.parametrize("loose_name", [".DS_Store", "Other.2020.mkv", "notes.txt"])
+    def test_process_artifacts_skips_loose_files(self, file_mgr, loose_name):
+        """Loose files before or after a movie directory must be reported and left alone."""
+
+        src = Path(file_mgr.src_dir)
+        loose_file = src / loose_name
+        loose_file.write_bytes(b"unrelated")
+        movie = src / "Movie.2019.1080p"
+        movie.mkdir()
+        (movie / "video.mkv").touch()
+
+        result = file_mgr.process_artifacts(
+            file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        assert loose_file.read_bytes() == b"unrelated"
+        assert (src / "Movie (2019)" / "Movie (2019).mkv").is_file()
+        assert any(loose_name in skipped for skipped in result.skipped)
+        assert result.ok
+
+    def test_process_artifacts_keeps_parent_metadata(self, file_mgr):
+        """Processing a nested directory must not change the metadata of its siblings."""
+
+        movie = Path(file_mgr.src_dir) / "Movie.2019"
+        nested = movie / "Bonus.2001"
+        nested.mkdir(parents=True)
+        (nested / "clip.mkv").touch()
+        (movie / "video.mkv").touch()
+
+        result = file_mgr.process_artifacts(
+            file_mgr.get_artifacts(), prompt_behavior="none"
+        )
+
+        renamed = Path(file_mgr.src_dir) / "Movie (2019)"
+        assert (renamed / "Bonus (2001)" / "Bonus (2001).mkv").is_file()
+        assert (renamed / "Movie (2019).mkv").is_file()
+        assert result.ok
+
     # Symlink handling - regression tests for GHSA-6hrq-p4m3-h6rf
 
     @pytest.fixture
