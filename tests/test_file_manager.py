@@ -185,6 +185,20 @@ class TestFileManager:
         # File should not be renamed since src/dst are same
         assert os.path.exists(test_file)
 
+    def test_process_artifacts_keeps_plex_edition(self, file_mgr):
+        name = "Movie (2019) {edition-Remastered}"
+        folder = Path(file_mgr.src_dir) / name
+        folder.mkdir()
+        shutil.copy(BOOTSTRAP_DIR / "blank.mp4", folder / f"{name}.mp4")
+        before = snapshot_dir(file_mgr.src_dir)
+
+        file_mgr.process_artifacts(
+            artifacts=file_mgr.get_artifacts(tgt_dir=file_mgr.src_dir),
+            prompt_behavior="none",
+        )
+
+        assert snapshot_dir(file_mgr.src_dir) == before
+
     def test_process_artifacts(self, file_mgr, preloaded_media_dir):
         """Process the artifacts in preloaded media directory as is and confirm the results"""
 
