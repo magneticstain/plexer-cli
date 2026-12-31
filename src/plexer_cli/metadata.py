@@ -89,23 +89,14 @@ class Metadata:
             self.name = self.scrub_artifact_name(possible_name.group(1))
 
         ## EDITION
-        # try checking for commonly-used edition names first
-        possible_edition = re.search(
+        if match := re.search(ARTIFACT_HEURISTICS_PATTERNS["plex_edition"], file_name):
+            self.edition = match.group(1).strip()
+        elif match := re.search(
             ARTIFACT_HEURISTICS_PATTERNS["common_editions"], file_name
-        )
-        if possible_edition and possible_edition.group(0):
-            self.edition = self.scrub_artifact_name(possible_edition.group(0))
-        else:
-            # if common edition names aren't found, try using a more generic pattern
-            possible_edition = re.search(
-                ARTIFACT_HEURISTICS_PATTERNS["edition"], file_name
-            )
-
-            if possible_edition:
-                if possible_edition.group(1):
-                    self.edition = self.scrub_artifact_name(possible_edition.group(1))
-                elif possible_edition.group(2):
-                    self.edition = self.scrub_artifact_name(possible_edition.group(2))
+        ):
+            self.edition = self.scrub_artifact_name(match.group(0))
+        elif match := re.search(ARTIFACT_HEURISTICS_PATTERNS["edition"], file_name):
+            self.edition = self.scrub_artifact_name(match.group(1))
 
         ## RELEASE YEAR
         possible_release_year = re.findall(

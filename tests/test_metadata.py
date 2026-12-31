@@ -142,6 +142,18 @@ class TestMetadata:
         assert metadata.release_year == 2015
         assert metadata.metadata_found is True
 
+    @pytest.mark.parametrize(
+        ("filename", "expected"),
+        [
+            ("Movie (2019) {edition-Remastered}", "Remastered"),
+            ("Movie (2019) {edition-Final Cut 4K} {imdb-tt123}", "Final Cut 4K"),
+            ("Movie.2001.Extended.Edition", "Extended"),
+        ],
+    )
+    def test_edition_boundaries(self, metadata, filename, expected):
+        assert metadata.do_heuristic_analysis(filename)
+        assert metadata.edition == expected
+
     def test_do_heuristic_analysis_edition_generic(self, metadata):
         """Test heuristic analysis for more generic edition names"""
 
